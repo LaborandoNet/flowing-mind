@@ -113,7 +113,7 @@ import {
 } from "./outline";
 import { deckRows, hasCustomDeck } from "./present/slides";
 import { checkForUpdate, initPwaUpdateToast } from "./pwa/pwaUpdate";
-import { refreshRollups } from "./rollup";
+import { loadRollupSources } from "./rollup";
 import { useSavedViews } from "./savedViews";
 import { type LibraryHit, findDocMatches, searchLibrary } from "./search";
 import { selectionCrumbs, selectionInfo } from "./selectionInfo";
@@ -719,7 +719,7 @@ export function App() {
 
   // IndexedDB autosave (debounced write-through + the tab-close flush / beforeunload guards) — its own
   // hook. Wired after useVersionHistory (persist feeds maybeSnapshot) and before load (load calls it).
-  const { persist, scheduleSave, saveState } = useIdbAutosave({
+  const { flushPending, persist, scheduleSave, saveState } = useIdbAutosave({
     liveDocRef,
     dirtyRef,
     refreshMaps,
@@ -754,6 +754,7 @@ export function App() {
           sessionCache.current.delete(oldest);
         }
       }
+      if (prev.id !== next.id) void flushPending();
       liveDocRef.current = next;
       setLiveDoc(next);
       setWarnings(nextWarnings);
@@ -762,7 +763,7 @@ export function App() {
       ensureOpen(next.id); // register/activate this map's tab (the registry follows the active map)
       persist(next);
     },
-    [persist, ensureOpen],
+    [flushPending, persist, ensureOpen],
   );
 
   // "Paste text → map" dialog (parse a pasted outline → new map or under the selection) — own hook.
@@ -917,6 +918,7 @@ export function App() {
       const lib = tryParseLibrary(text);
       if (lib) {
         try {
+          await flushPending(); // finish local edits before restoring backup versions
           for (const m of lib) await saveMap(m);
           // Restore the folder list too (C2), merged with any existing folders by id (don't clobber).
           const backupFolders = parseLibraryFolders(text);
@@ -1053,14 +1055,16 @@ export function App() {
   // Roll-ups: pull the latest from every roll-up node's source map (the automated cousin of
   // cross-map branch paste). Bind a node via the "⤵ Roll-up" select, then refresh on demand.
   async function refreshRollupsNow() {
-    const res = await refreshRollups(liveDocRef.current, loadMap);
-    if (res.count === 0) {
+    const current = liveDocRef.current;
+    const { sources, missing } = await loadRollupSources(current, loadMap);
+    if (liveDocRef.current.id !== current.id) return;
+    const count = mapRef.current?.refreshLinkedBranches(sources) ?? 0;
+    if (count === 0) {
       showHint(t("hint.noRollups"));
       return;
     }
-    load(res.doc);
-    const miss = res.missing.length ? t("hint.rollupsMissing", { n: res.missing.length }) : "";
-    showHint(t("hint.rollupsRefreshed", { n: res.count, missing: miss }));
+    const miss = missing.length ? t("hint.rollupsMissing", { n: missing.length }) : "";
+    showHint(t("hint.rollupsRefreshed", { n: count, missing: miss }));
   }
 
   function duplicateMap() {
@@ -1162,6 +1166,7 @@ export function App() {
       // reference scan is best-effort
     }
     try {
+      await flushPending(); // the outgoing save must precede the trash marker
       await softDeleteMap(deleted.id); // to the Trash (recoverable), not destroyed
       sessionCache.current.delete(deleted.id); // its stashed canvas session goes with it
       // Drop its tab and prefer the adjacent open tab; only fall back to the library / a blank map

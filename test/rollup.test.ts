@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { setRollup } from "../src/mindmap/flow/ops";
+import { applyRollups, setRollup } from "../src/mindmap/flow/ops";
 import type { MindMapDoc } from "../src/model/types";
-import { refreshRollups } from "../src/rollup";
+import { loadRollupSources } from "../src/rollup";
+
+async function refreshRollups(doc: MindMapDoc, load: (id: string) => Promise<MindMapDoc | null>) {
+  const { sources, missing } = await loadRollupSources(doc, load);
+  return { ...applyRollups(doc, sources), missing };
+}
 
 const mapDoc = (id: string, title: string, childTopics: string[]): MindMapDoc => ({
   schemaVersion: 1,

@@ -105,6 +105,7 @@ import {
   addSubtree,
   alignNodes,
   applyAcrossIds,
+  applyRollups,
   assignBranchColors,
   balanceMap,
   bulkToggleIcon,
@@ -2176,6 +2177,12 @@ function FlowInner({
         const t = text.trim();
         if (!t) return;
         apply(addFloatingTopic(docRef.current, t), true);
+      },
+      refreshLinkedBranches: (sources) => {
+        if (readOnlyRef.current || !sources.size) return 0;
+        const result = applyRollups(docRef.current, sources);
+        if (result.count) apply(result);
+        return result.count;
       },
       setSelectedRollup: (mapId) =>
         withSelected((id) => apply(setRollup(docRef.current, id, mapId || undefined))),

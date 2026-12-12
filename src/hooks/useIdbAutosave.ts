@@ -51,6 +51,15 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
     [refreshMaps, maybeSnapshot],
   );
 
+  // Drain the pending edit while the ref still names its owner. load() invokes this
+  // before switching maps; the incoming persist then owns the last-opened marker.
+  const flushPending = useCallback(() => {
+    if (saveTimer.current === null) return;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    return persist(liveDocRef.current, true);
+  }, [liveDocRef, persist]);
+
   const scheduleSave = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     setSaveState("saving"); // a pending edit → show "Saving…" right away, before the debounce fires
@@ -78,14 +87,11 @@ export function useIdbAutosave({ liveDocRef, dirtyRef, refreshMaps, maybeSnapsho
   // IndexedDB copy stays the record of truth.
   useEffect(() => {
     const onHidden = () => {
-      if (document.visibilityState !== "hidden" || !saveTimer.current) return;
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-      void persist(liveDocRef.current, true);
+      if (document.visibilityState === "hidden") flushPending();
     };
     document.addEventListener("visibilitychange", onHidden);
     return () => document.removeEventListener("visibilitychange", onHidden);
-  }, [persist, liveDocRef]);
+  }, [flushPending]);
 
-  return { persist, scheduleSave, saveState };
+  return { flushPending, persist, scheduleSave, saveState };
 }
