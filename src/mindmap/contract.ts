@@ -280,6 +280,7 @@ export interface MindMapHandle {
   addStickyNote: (color?: StickyNoteColor) => void;
   /** Bind the selected node to mirror another map (a roll-up source); "" unbinds. False if none selected. */
   setSelectedRollup: (mapId: string) => boolean;
+  refreshLinkedBranches: (sources: Map<string, MapNode[]>) => number;
   /** Quick capture: add a named child under the selected node (or the root if none), keeping the
    *  current selection so repeated calls add siblings under the same parent. */
   quickAdd: (text: string) => void;

@@ -99,7 +99,7 @@ export function DialogHost() {
         onClose={() => close(null)}
         title={opts.title}
         style={surface}
-        onOpen={() => requestAnimationFrame(() => inputRef.current?.select())}
+        onOpen={() => inputRef.current?.select()}
       >
         <Input
           key={req.seq}
