@@ -34,7 +34,7 @@ import { parseOutline } from "../io/pasteOutline";
 import { hasFormatting, richToPlain, sanitizeRich } from "../io/richText";
 import { isDangerousUrl } from "../io/urlSafety";
 import type { Boundary, CanvasShape, MapNode, MindMapDoc, Summary } from "../model/types";
-import { PRIORITY_LEVELS, cyclePriority, priorityLabel } from "../priority";
+import { PRIORITY_LEVELS, cyclePriority, nodePriority, priorityLabel } from "../priority";
 import { cycleTaskProgress, nextProgressLevel } from "../progress";
 import { isStandalonePwa } from "../pwa/standalone";
 import { setSavedViews } from "../savedViews";
@@ -76,6 +76,7 @@ import { type BraceGroup, computeBraces } from "./flow/brace";
 import { buildFlowState } from "./flow/buildFlowState";
 import { resolveDropTarget } from "./flow/dropTarget";
 import { EditingContext } from "./flow/editing";
+import { EXPORT_TOPIC_ATTR, singleLineLabel } from "./flow/exportMeasure";
 import { type NodeRect, buildFlowSvg } from "./flow/exportSvg";
 import { nodeAtPoint } from "./flow/floating";
 import {
@@ -1132,7 +1133,7 @@ function FlowInner({
         const n = findNode(docRef.current, id);
         if (n)
           apply(
-            setPriority(docRef.current, id, cyclePriority(n.task?.priority)),
+            setPriority(docRef.current, id, cyclePriority(nodePriority(n))),
             false,
             false,
             `priority:${id}`,
@@ -1931,24 +1932,20 @@ function FlowInner({
           : docRef.current;
         const keep = rootId ? new Set(subtreeIds(exportDoc.root)) : null;
         const rects = new Map<string, NodeRect>();
+        // Labels the browser laid out on one line stay on one line in the export (#187).
         const labels = new Map<string, Element>();
         for (const node of flowStore.getState().domNode?.querySelectorAll(".react-flow__node") ??
           []) {
           const id = node.getAttribute("data-id");
-          const label = node.querySelector("[data-export-topic]");
+          const label = node.querySelector(`[${EXPORT_TOPIC_ATTR}]`);
           if (id && label) labels.set(id, label);
         }
         const range = document.createRange();
         for (const n of getNodes()) {
           if (keep && !keep.has(n.id)) continue;
-          // Keep plain labels on one line when the browser actually rendered them that way.
           const label = labels.get(n.id);
-          if (label) range.selectNodeContents(label);
-          const fragments = label ? Array.from(range.getClientRects?.() ?? []) : [];
-          const first = fragments[0];
-          const singleLine = first && fragments.every((box) => Math.abs(box.top - first.top) < 0.5);
           rects.set(n.id, {
-            singleLineText: singleLine ? (label?.textContent ?? undefined) : undefined,
+            singleLineText: label ? singleLineLabel(label, range) : undefined,
             x: n.position.x,
             y: n.position.y,
             w: n.measured?.width ?? 0,
@@ -2141,6 +2138,11 @@ function FlowInner({
       setNodeMarkers: (id, icons) => {
         if (!findAnyNode(docRef.current, id)) return false;
         apply(setIcons(docRef.current, id, icons));
+        return true;
+      },
+      setNodePriority: (id, priority) => {
+        if (!findAnyNode(docRef.current, id)) return false;
+        apply(setPriority(docRef.current, id, priority));
         return true;
       },
       setNodeDue: (id, due) => {
@@ -2879,7 +2881,7 @@ function FlowInner({
                 // Live marker/priority state so the quick-setters reflect the node (and toggle off).
                 const node = findAnyNode(docRef.current, id);
                 const activeMarkers = node?.icons ?? [];
-                const curPriority = node?.task?.priority;
+                const curPriority = node ? nodePriority(node) : undefined;
                 return (
                   <>
                     {items.map(([label, fn, danger]) => (

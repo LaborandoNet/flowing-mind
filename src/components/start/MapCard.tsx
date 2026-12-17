@@ -1,6 +1,8 @@
+import { Menu, MenuItem } from "../../design/primitives";
 import { t } from "../../i18n/registry";
 import "./messages";
 import { timeAgo } from "../../ui";
+import { useIsMobile } from "../../useIsMobile";
 import { MiniMap } from "./MiniMap";
 
 // A saved-map card: thumbnail + title + meta (node count · last edited) + a hover kebab with
@@ -67,7 +69,9 @@ export function MapCard({
   entry: MapEntry;
   onAction: (action: string, entry: MapEntry) => void;
 }) {
-  const meta = [`${entry.nodeCount} node${entry.nodeCount === 1 ? "" : "s"}`];
+  // Phones get the shared bottom sheet, like the editor toolbar menus.
+  const isMobile = useIsMobile();
+  const meta = [t("count.nodes", { n: entry.nodeCount })];
   if (entry.updatedAt) meta.push(timeAgo(entry.updatedAt));
   // Pin/unpin leads the kebab so a curated map can be kept at (or released from) the top of the lists.
   const kebabItems = [
@@ -75,7 +79,7 @@ export function MapCard({
     ...KEBAB,
   ];
   return (
-    <div className="st-card st-card-hover st-tile">
+    <div className="st-card st-card-hover st-tile st-map-card">
       <button
         type="button"
         className="st-thumb st-thumb-btn"
@@ -94,23 +98,18 @@ export function MapCard({
             ) : null}
             {entry.title || t("common.untitled")}
           </div>
-          <details className="st-kebab">
-            <summary aria-label={t("start.mapActions")}>⋯</summary>
-            <div className="st-kebab-menu">
-              {kebabItems.map((k) => (
-                <button
-                  key={k.key}
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.closest("details")?.removeAttribute("open");
-                    onAction(k.key, entry);
-                  }}
-                >
-                  {k.label}
-                </button>
-              ))}
-            </div>
-          </details>
+          <Menu
+            trigger="⋯"
+            triggerClassName="st-kebab"
+            triggerAriaLabel={t("start.mapActions")}
+            menuAriaLabel={t("start.mapActions")}
+            align="right"
+            sheet={isMobile}
+          >
+            {kebabItems.map((k) => (
+              <MenuItem key={k.key} label={k.label} onSelect={() => onAction(k.key, entry)} />
+            ))}
+          </Menu>
         </div>
         <div className="st-card-meta">{meta.join(" · ")}</div>
       </div>
