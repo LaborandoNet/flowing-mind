@@ -72,6 +72,7 @@ import {
   setFontScale,
   setFreeform,
   setHyperlink,
+  setIcons,
   setImage,
   setLegend,
   setLineDash,
@@ -734,6 +735,23 @@ describe("flow ops — content", () => {
     expect(findNode(setPriority(base(), "a", 1).doc, "a")?.task?.priority).toBe(1);
     const set = setPriority(base(), "a", 2).doc;
     expect(findNode(setPriority(set, "a", undefined).doc, "a")?.task).toBeUndefined();
+  });
+
+  it("setPriority sets priority and swaps the priority marker in one op", () => {
+    const seeded = setIcons(setDue(base(), "a", "2026-07-01").doc, "a", ["⭐", "3️⃣"]).doc;
+    const r = setPriority(seeded, "a", 1);
+    const a = findNode(r.doc, "a");
+    expect(a?.task).toEqual({ due: "2026-07-01", priority: 1 }); // other task fields kept
+    expect(a?.icons).toEqual(["⭐", "1️⃣"]); // other markers kept, level swapped in place
+    // Pure: the input is untouched, so the snapshot undo restores it in one step.
+    expect(findNode(seeded, "a")?.icons).toEqual(["⭐", "3️⃣"]);
+    expect(findNode(seeded, "a")?.task?.priority).toBeUndefined();
+    // Clearing drops both; a node without a priority marker never gains one.
+    const cleared = findNode(setPriority(r.doc, "a", undefined).doc, "a");
+    expect(cleared?.task).toEqual({ due: "2026-07-01" });
+    expect(cleared?.icons).toEqual(["⭐"]);
+    expect(findNode(setPriority(base(), "a", 2).doc, "a")?.icons).toBeUndefined();
+    expect(setPriority(base(), "missing", 1).doc).toEqual(base());
   });
 
   it("shiftDates moves every dated task in scope by ±N days, preserving offsets (item 14)", () => {
@@ -1442,6 +1460,13 @@ describe("flow ops — groupBranch + replaceTopics", () => {
     expect(count).toBe(3);
     expect(findNode(doc, "a")?.topic).toBe("X");
     expect(findNode(doc, "a1")?.topic).toBe("X1");
+  });
+
+  it("replaceTopics keeps a literal replacement literal ($& / $$), but regex mode expands $1", () => {
+    expect(findNode(replaceTopics(base(), "B", "[$&]$$").doc, "b")?.topic).toBe("[$&]$$");
+    expect(findNode(replaceTopics(base(), "(B)", "<$1>", { regex: true }).doc, "b")?.topic).toBe(
+      "<B>",
+    );
   });
 
   it("replaceTopics updates the doc title when the root topic changes", () => {

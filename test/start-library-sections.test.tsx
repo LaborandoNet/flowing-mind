@@ -68,8 +68,11 @@ describe("MapCard", () => {
     render(<MapCard entry={e} onAction={onAction} />);
     expect(screen.getByText("(untitled)")).toBeTruthy();
     expect(screen.getByText(/^3 nodes ·/)).toBeTruthy(); // plural + timeAgo appended
+    const trigger = screen.getByRole("button", { name: "Map actions" });
     for (const label of ["Rename", "Duplicate", "Export…", "Delete"]) {
-      await u.click(screen.getByRole("button", { name: label }));
+      await u.click(trigger);
+      await u.click(screen.getByRole("menuitem", { name: label }));
+      expect(screen.queryByRole("menu")).toBeNull();
     }
     expect(onAction.mock.calls.map((c) => c[0])).toEqual([
       "rename",
@@ -97,8 +100,32 @@ describe("MapCard", () => {
     const e: MapEntry = { id: "m4", title: "Important", nodeCount: 1, pinned: true };
     render(<MapCard entry={e} onAction={onAction} />);
     expect(screen.getByTitle("Pinned")).toBeTruthy(); // ★ indicator on a pinned card
-    await u.click(screen.getByRole("button", { name: "Unpin" })); // pinned → the kebab reads "Unpin"
+    await u.click(screen.getByRole("button", { name: "Map actions" }));
+    await u.click(screen.getByRole("menuitem", { name: "Unpin" }));
     expect(onAction).toHaveBeenCalledWith("pin", e);
+  });
+
+  it("opens the actions as a bottom sheet on a phone-width viewport", async () => {
+    // useIsMobile reads matchMedia("(max-width: 640px)"); make it match, as on a phone.
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((q: string) =>
+      ({
+        matches: /max-width:\s*640px/.test(q),
+        media: q,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      render(<MapCard entry={{ id: "m5", title: "Phone", nodeCount: 1 }} onAction={vi.fn()} />);
+      await u.click(screen.getByRole("button", { name: "Map actions" }));
+      expect(screen.getByRole("menu").classList.contains("mm-menu-sheet")).toBe(true);
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
   });
 });
 
@@ -244,8 +271,8 @@ describe("AllMaps section", () => {
     await u.click(screen.getByRole("button", { name: /New folder/ }));
     expect(screen.getByLabelText("Folder name")).toBeTruthy();
     await u.keyboard("{Escape}");
-    // Move-to-folder from a map card's kebab (the item lives in the always-rendered <details> menu).
-    await u.click(screen.getByRole("button", { name: /Move to folder/ }));
+    await u.click(screen.getByRole("button", { name: "Map actions" }));
+    await u.click(screen.getByRole("menuitem", { name: /Move to folder/ }));
     expect(screen.getByText(/Move .* to…/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Top level/ })).toBeTruthy();
   });

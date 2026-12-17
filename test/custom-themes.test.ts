@@ -51,6 +51,12 @@ describe("get / save custom themes (C3)", () => {
     expect(getCustomThemes()).toEqual([]);
     localStorage.setItem("flowing-mind-custom-themes", JSON.stringify({ nope: true }));
     expect(getCustomThemes()).toEqual([]);
+    // An entry missing background / nodeFill would throw in customToCanvasTheme: filtered out.
+    localStorage.setItem(
+      "flowing-mind-custom-themes",
+      JSON.stringify([{ id: "x", name: "x", palette: ["#fff"] }, ct()]),
+    );
+    expect(getCustomThemes().map((t) => t.id)).toEqual(["custom-1"]);
   });
 });
 
